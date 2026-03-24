@@ -410,7 +410,6 @@
     <div class="history-legend">
       <div class="legend-item"><div class="legend-dot" style="background:rgba(232,255,71,0.4);border:0.5px solid rgba(232,255,71,0.5);"></div>Complete</div>
       <div class="legend-item"><div class="legend-dot" style="background:rgba(248,113,113,0.15);border:0.5px solid rgba(248,113,113,0.3);"></div>Missed</div>
-      <div class="legend-item"><div class="legend-dot" style="background:#1e1e21;border:0.5px solid rgba(255,255,255,0.07);"></div>Rest</div>
     </div>
     <div class="history-grid" id="history-grid"></div>
   </div>
@@ -460,16 +459,15 @@
 </nav>
 
 <script>
-const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const DAY_SHORT = ['S','M','T','W','T','F','S'];
 
 function defaultState() {
   return {
     tasks: [
-      { id: 1, name: 'Workout', days: [1,2,3,4,5] },
-      { id: 2, name: 'Productive Project', days: [0,1,2,3,4,5,6] },
-      { id: 3, name: 'Go for a run', days: [2,3,4,5,6] },
-      { id: 4, name: 'Read', days: [0,1,2,3,4,5,6] }
+      { id: 1, name: 'Workout' },
+      { id: 2, name: 'Productive Project' },
+      { id: 3, name: 'Go for a run' },
+      { id: 4, name: 'Read' }
     ],
     goal: 3,
     history: {},
@@ -504,18 +502,13 @@ function checkDayRollover() {
   const td = todayStr();
   if (S.todayDate !== td) {
     if (S.todayDate) {
-      // record yesterday
-      const prev = S.todayDate;
-      const prevDay = new Date(prev + 'T12:00:00').getDay();
-      const tasksForPrev = S.tasks.filter(t => t.days.includes(prevDay));
       const checkedCount = Object.values(S.todayChecked).filter(Boolean).length;
-      const wasRestDay = tasksForPrev.length === 0;
-      const completed = wasRestDay || checkedCount >= S.goal;
-      S.history[prev] = wasRestDay ? 'rest' : (completed ? 'complete' : 'missed');
+      const completed = checkedCount >= S.goal;
+      S.history[S.todayDate] = completed ? 'complete' : 'missed';
       if (completed) {
         S.streak += 1;
         if (S.streak > S.bestStreak) S.bestStreak = S.streak;
-        if (!wasRestDay) S.totalComplete += 1;
+        S.totalComplete += 1;
       } else {
         S.streak = 0;
       }
@@ -528,15 +521,12 @@ function checkDayRollover() {
 
 function todayDow() { return new Date().getDay(); }
 
-function getTodayTasks() {
-  const dow = todayDow();
-  return S.tasks.filter(t => t.days.includes(dow));
-}
+function getTodayTasks() { return S.tasks; }
 
-function isRestDay() { return getTodayTasks().length === 0; }
+function isRestDay() { return false; }
 
 function getDoneCount() {
-  return getTodayTasks().filter(t => S.todayChecked[t.id]).length;
+  return S.tasks.filter(t => S.todayChecked[t.id]).length;
 }
 
 function isGoalMet() {
@@ -557,12 +547,8 @@ function getWeekDays() {
 }
 
 function getDayStatus(dateStr) {
-  const dow = new Date(dateStr + 'T12:00:00').getDay();
-  const tasksForDay = S.tasks.filter(t => t.days.includes(dow));
-  if (tasksForDay.length === 0) return 'rest';
   if (dateStr === todayStr()) {
-    if (isGoalMet()) return 'complete';
-    return 'today';
+    return isGoalMet() ? 'complete' : 'today';
   }
   return S.history[dateStr] || 'future';
 }
@@ -590,29 +576,18 @@ function renderToday() {
     if (status === 'complete') { cls = 'complete'; weekComplete++; }
     else if (status === 'today') cls = 'today';
     else if (status === 'missed') cls = 'missed';
-    else if (status === 'rest') cls = 'rest';
     const isToday = ds === todayD;
     return `<div class="day-dot">
       <div class="day-dot-label" style="${isToday ? 'color:var(--accent)' : ''}">${DAY_SHORT[i]}</div>
-      <div class="day-dot-circle ${cls}">${status === 'complete' ? '✓' : status === 'missed' ? '✕' : status === 'rest' ? '—' : d.getDate()}</div>
+      <div class="day-dot-circle ${cls}">${status === 'complete' ? '✓' : status === 'missed' ? '✕' : d.getDate()}</div>
     </div>`;
   }).join('');
 
-  // week score
-  const weekTaskDays = weekDays.filter(d => {
-    const dow = d.getDay();
-    return S.tasks.some(t => t.days.includes(dow));
-  }).length;
-  document.getElementById('week-score').textContent = weekComplete + '/' + weekTaskDays;
+  document.getElementById('week-score').textContent = weekComplete + '/7';
 
   // today content
   const content = document.getElementById('today-content');
-  if (isRestDay()) {
-    content.innerHTML = `<div class="rest-day-banner"><span class="emoji">🌿</span>Rest day — no tasks scheduled today. Your streak is safe.</div>`;
-    return;
-  }
-
-  const todayTasks = getTodayTasks();
+  const todayTasks = S.tasks;
   const done = getDoneCount();
   const goal = Math.min(S.goal, todayTasks.length);
   const pct = goal > 0 ? Math.min(100, Math.round((done / goal) * 100)) : 0;
@@ -639,12 +614,10 @@ function renderToday() {
 
   html += `<div class="tasks-list">` + todayTasks.map(t => {
     const checked = !!S.todayChecked[t.id];
-    const daysLabel = t.days.map(d => DAY_NAMES[d]).join(', ');
     return `<div class="task-card ${checked ? 'done' : ''}" onclick="toggleTask(${t.id})">
       <div class="task-check"><div class="task-check-inner"></div></div>
       <div class="task-info">
         <div class="task-name">${t.name}</div>
-        <div class="task-days">${daysLabel}</div>
       </div>
     </div>`;
   }).join('') + `</div>`;
@@ -663,15 +636,12 @@ function renderHistory() {
   document.getElementById('h-best').textContent = S.bestStreak;
   document.getElementById('h-total').textContent = S.totalComplete;
 
-  // completion rate over last 28 days
+  // completion rate over last 28 days (all days are active now)
   let active = 0, complete = 0;
   for (let i = 27; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const ds = d.toISOString().slice(0,10);
-    const dow = d.getDay();
-    const hasTasks = S.tasks.some(t => t.days.includes(dow));
-    if (!hasTasks) continue;
     active++;
     const status = ds === todayStr() ? (isGoalMet() ? 'complete' : '') : S.history[ds];
     if (status === 'complete') complete++;
@@ -679,7 +649,6 @@ function renderHistory() {
   const rate = active > 0 ? Math.round((complete / active) * 100) : 0;
   document.getElementById('h-rate').textContent = rate + '%';
 
-  // grid
   const grid = document.getElementById('history-grid');
   let cells = '';
   for (let i = 27; i >= 0; i--) {
@@ -690,7 +659,6 @@ function renderHistory() {
     let cls = '';
     if (status === 'complete') cls = 'complete';
     else if (status === 'missed') cls = 'missed';
-    else if (status === 'rest') cls = 'rest';
     cells += `<div class="hist-cell ${cls}" title="${ds}">${d.getDate()}</div>`;
   }
   grid.innerHTML = cells;
@@ -705,14 +673,9 @@ function renderSetup() {
     return;
   }
   list.innerHTML = S.tasks.map(t => {
-    const pillsHtml = DAY_NAMES.map((name, i) => {
-      const active = t.days.includes(i);
-      return `<button class="day-pill ${active ? 'active' : ''}" onclick="toggleTaskDay(${t.id},${i})">${name.slice(0,2)}</button>`;
-    }).join('');
     return `<div class="setup-row">
       <div style="flex:1">
         <div class="setup-row-label">${t.name}</div>
-        <div class="day-pills" style="margin-top:8px;">${pillsHtml}</div>
       </div>
       <button class="remove-btn" onclick="removeTask(${t.id})">✕</button>
     </div>`;
@@ -736,18 +699,6 @@ function openAddTask() {
 
 function removeTask(id) {
   S.tasks = S.tasks.filter(t => t.id !== id);
-  save();
-  renderAll();
-}
-
-function toggleTaskDay(taskId, day) {
-  const task = S.tasks.find(t => t.id === taskId);
-  if (!task) return;
-  if (task.days.includes(day)) {
-    task.days = task.days.filter(d => d !== day);
-  } else {
-    task.days = [...task.days, day].sort();
-  }
   save();
   renderAll();
 }
